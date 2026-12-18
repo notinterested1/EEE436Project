@@ -1,9 +1,8 @@
-# One-Hour-Ahead Electricity Load-Shedding Severity Classification in Bangladesh
+# One-Hour-Ahead Load-Shedding Severity Forecasting for Bangladesh’s National Grid
 
-**EEE436(1) Introduction to Machine Learning · Societal Impact ML Project**
-Department of Electrical and Electronic Engineering, East West University · Instructor: FMA
-
-**Group 08 — Team Prometheus**
+**EEE436(1) — Introduction to Machine Learning · Societal Impact ML Project**  
+Department of Electrical and Electronic Engineering, East West University  
+**Fall 2026 · Group 08 — Team Prometheus**
 
 | Member | Student ID |
 |---|---|
@@ -11,132 +10,203 @@ Department of Electrical and Electronic Engineering, East West University · Ins
 | Md Nafiur Rahman | 2023-2-80-003 |
 | Moumita Saha | 2023-3-80-095 |
 
-Repository: https://github.com/notinterested1/EEE436Project
+**Instructor:** Dr. Fakir Mashuque Alamgir, Associate Professor  
+**Repository:** https://github.com/notinterested1/EEE436Project
 
 ---
 
-## 1. Problem statement
+## 1. Project overview
 
-Load shedding (planned electricity cuts when supply cannot meet demand) is a recurring burden on households, farms and industry in Bangladesh, and press reports describe it falling unevenly, with rural areas carrying more of it. The national dispatch centre (NLDC, run by PGCB) has little structured short-horizon guidance on when severe shedding is coming.
+Load shedding remains a recurring problem in Bangladesh. This project tests whether national grid information available at hour *t* can predict the load-shedding severity at hour *t + 1*.
 
-**Task.** Using only information available at hour *t*, classify the severity of national load shedding at hour *t + 1* into four classes. Severity is load shedding divided by demand at the target hour:
+The intended users are National Load Dispatch Centre (NLDC) engineers at Power Grid Company of Bangladesh (PGCB) and planners at Bangladesh Power Development Board (BPDB). The output is an advisory classification for decision support. It is not an automated dispatch or disconnection system.
 
-| Class | Load shedding / demand |
-|---|---|
-| No shedding | 0 % |
-| Low | > 0 % to 2 % |
-| Moderate | > 2 % to 5 % |
-| High | > 5 % |
+### Prediction target
 
-The 2 % and 5 % boundaries are project-defined, not official PGCB categories.
+The target is calculated from PGCB’s recorded load shedding and demand at the next hour:
 
-**Intended user:** NLDC / PGCB dispatch engineers and BPDB planners. The model is advisory only; it must not decide disconnections.
+\[
+S_{t+1} = \frac{L_{t+1}}{D_{t+1}} \times 100\%
+\]
+
+| Class | Next-hour shedding as a share of demand |
+|---|---:|
+| None | 0% |
+| Minor | Greater than 0% and below 5% |
+| Severe | 5% or higher |
+
+The 5% severe-class boundary is a project-defined threshold. It is not an official PGCB category or an established engineering standard.
 
 ## 2. Dataset
 
 | Item | Detail |
 |---|---|
-| Original publisher | Power Grid Company of Bangladesh (PGCB), public ERP portal |
-| Source pages | https://erp.powergrid.gov.bd/web/generations/view_demand_supply_loadshed_bn?page=1 and https://erp.powergrid.gov.bd/w/generations/view_generations |
-| Collected | Scraped with Python on **18 November 2026** (the two pages merged on the hourly timestamp) |
-| Coverage | 1 January 2022 – 15 November 2026, hourly, Asia/Dhaka (UTC+6) · 42,661 rows |
-| Prepared file | `PGCB_Preprocessed_2022_2026_Model_Target.csv` (merge flags, quality flags and next-hour target added by `data_preparation/`) |
-| Kaggle copy | https://www.kaggle.com/datasets/nafiur01/pgcb20222026 |
-| Licence / terms | The portal states no open-data licence in the material available to the team. Data are used for non-commercial academic work with attribution to PGCB. |
-| Personal data | None (aggregate national grid statistics) |
+| Original source | Power Grid Company of Bangladesh (PGCB), public ERP portal |
+| Demand, supply and shedding page | https://erp.powergrid.gov.bd/web/generations/view_demand_supply_loadshed_bn?page=1 |
+| Generation page | https://erp.powergrid.gov.bd/w/generations/view_generations |
+| Collection date | 18 November 2026 |
+| Coverage | 1 January 2023 – 15 November 2026 |
+| Time resolution | Hourly, Asia/Dhaka (UTC+6) |
+| Raw dataset | 33,960 hourly rows |
+| Model-ready dataset | 32,340 rows |
+| Prepared working file | `pgcb_merged_2023_2026.csv` |
+| Public dataset | https://www.kaggle.com/datasets/nafiur01/pgcb20222026 |
 
-The full CSV is **not** committed to this repository; see `data/README_DATA.md` and the Kaggle link above. `data/sample_500_rows.csv` is a small permitted sample.
+The final modelling rows are divided chronologically:
 
-## 3. Method in brief
+| Split | Period | Rows |
+|---|---|---:|
+| Training | 2023–2024 | 16,198 |
+| Validation | 2025 | 8,546 |
+| Test | 2026 | 7,596 |
+| **Total** | | **32,340** |
 
-- **Features** (hour *t* and earlier only): demand, supply, generation by fuel, imports, current shedding share, lags (1, 3, 24 h), rolling means/standard deviations (3 h, 24 h), demand–supply gaps, merge-time quality flags and cyclic calendar terms of the target hour.
-- **Temporal split:** 2022–2024 train · 2025 validation · 2026 test. A one-hour embargo is applied at every boundary and cross-validation uses expanding-window `TimeSeriesSplit` with a gap, so no future information reaches training.
-- **No leakage:** imputation, scaling and encoding are fitted inside the training folds only; the test year is not used for selection or tuning.
-- **Methods compared:** a *Previous-Hour Naive* reference rule, then Logistic Regression (baseline), Decision Tree, Random Forest, AdaBoost and XGBoost, each tuned with `RandomizedSearchCV` (scoring = macro-F1, same budget for every model).
-- **Metrics:** macro-F1 (primary), accuracy, balanced accuracy, class-wise precision/recall, High-severity recall, ROC / precision–recall curves, calibration, error-cost analysis and paired day-block bootstrap intervals.
+The full dataset is not committed to this repository. See `data/README_DATA.md` and the Kaggle dataset page for data access and provenance information.
+
+**Data licence and attribution:** The project team compiled and processed the dataset from PGCB’s public ERP portal. The report states that CC BY 4.0 applies to the team’s compilation and processing work to the extent of the team’s rights. This does not mean PGCB licensed its original records under CC BY 4.0, and the compiled dataset is not an official PGCB publication or an endorsed PGCB product. Please retain attribution to PGCB as the original data source.
+
+## 3. Methodology
+
+### Features
+
+We constructed 52 features using information from hour *t* and earlier hours only. They cover:
+
+- Current demand, supply and generation by selected fuel sources and imports.
+- Lagged values at 1, 2, 24 and 168 hours.
+- Demand–supply gap.
+- Current and recent load-shedding history.
+- Recent severity history.
+- Calendar features for daily, weekly and seasonal patterns.
+
+Coal was examined during exploratory data analysis but excluded from the main model because its relationship with severe shedding was unstable across years. Sparse or late-starting sources were also excluded.
+
+### Temporal validation and leakage controls
+
+- Training: 2023–2024.
+- Validation: 2025.
+- Final test: 2026.
+- A one-hour boundary exclusion was used between temporal splits.
+- Expanding-window time-series cross-validation was used within the training period.
+- Preprocessing and model fitting were restricted to the relevant training data.
+- The 2026 test period was kept out of model selection and tuning.
+
+### Models compared
+
+1. Majority-class baseline.
+2. Persistence baseline: predict the next hour’s class as the current hour’s class.
+3. Logistic Regression.
+4. Random Forest.
+5. XGBoost.
+
+The final machine-learning model was selected using the highest 2025 validation macro-F1 among the ML candidates. This selected **tuned Random Forest**. Persistence remains the principal reference benchmark; it is not the selected ML model.
+
+Macro-F1 is the primary metric because it gives equal importance to the three classes. Severe-class recall, accuracy, class-wise precision and recall, confusion matrices, error costs and paired block-bootstrap intervals are also reported.
 
 ## 4. Main results
 
-Validation / cross-validation (2025), identical protocol for every method:
+### Validation results (2025)
 
-| Method | Role | CV macro-F1 | Validation macro-F1 | Validation accuracy |
-|---|---|---:|---:|---:|
-| Previous-Hour Naive | Naive baseline | 0.825 | 0.816 | 0.911 |
-| Logistic Regression | ML baseline | 0.584 | 0.514 | 0.639 |
-| Decision Tree | Comparative | 0.811 | 0.782 | 0.907 |
-| Random Forest | Comparative | 0.817 | 0.771 | 0.883 |
-| **AdaBoost** | **Selected ML model** (highest CV macro-F1) | **0.819** | 0.809 | 0.907 |
-| XGBoost | Advanced | 0.761 | 0.795 | 0.909 |
+| Model | Training CV macro-F1 | Validation macro-F1 |
+|---|---:|---:|
+| Persistence | — | **0.866** |
+| Logistic Regression | 0.862 | 0.849 |
+| **Random Forest (selected ML model)** | **0.893** | **0.856** |
+| XGBoost | 0.888 | 0.822 |
 
-Locked 2026 test (selected model vs naive rule):
+The 2025 validation period contains only **29 severe hours**. Therefore, severe-class validation results and model rankings should be interpreted cautiously.
 
-| Method | Accuracy | Macro-F1 | High-severity recall |
+### Locked test results (2026)
+
+| Model | Test macro-F1 | Test accuracy | Severe recall |
 |---|---:|---:|---:|
-| Previous-Hour Naive | 0.864 | 0.837 | 0.920 |
-| AdaBoost (selected) | 0.862 | 0.835 | 0.917 |
+| Persistence | 0.9140 | 0.9126 | 0.9200 |
+| Logistic Regression | 0.9041 | 0.9031 | 0.9489 |
+| **Random Forest (selected ML model)** | **0.9153** | **0.9140** | **0.9223** |
+| XGBoost | 0.9108 | 0.9097 | 0.9511 |
 
-**What this shows.** On this data the best machine-learning model does **not** beat the simple "same class as the previous hour" rule: shedding is highly persistent, so the current state already carries most of the information. The classroom models therefore demonstrate what hourly national data can and cannot predict; they do not "solve" load shedding. Logistic Regression is clearly the weakest because the classes are defined by a ratio and thresholds that a linear model cannot capture well.
+Random Forest achieved the highest machine-learning macro-F1 point estimate on the 2026 test set. However, the paired moving-block bootstrap did not establish a reliable macro-F1 improvement over persistence:
 
-Full tables are written to `results/tables/` and all figures to `results/figures/` when the notebook runs.
+- Random Forest minus persistence macro-F1: **+0.0013**, 95% interval **[−0.0017, 0.0042]**.
+- Random Forest minus persistence severe recall: **+0.0021**, 95% interval **[−0.0038, 0.0081]**.
+
+XGBoost and Logistic Regression detected more severe hours than persistence, but they also produced more false severe alerts. Overall, the evidence shows that persistence is a very strong benchmark for this dataset. The project does not demonstrate that a machine-learning model reliably outperforms it.
 
 ## 5. Repository structure
 
-```
+```text
 EEE436Project/
 ├── README.md
 ├── requirements.txt
 ├── .gitignore
 ├── notebooks/
-│   └── EEE436_Group08_Final.ipynb      # executed notebook, outputs visible
-├── data_preparation/                   # scraping and merging scripts
+│   └── EEE436_Group08_Final.ipynb
+├── data_preparation/
+│   └── scripts for collecting, merging and preparing PGCB data
 ├── data/
-│   ├── README_DATA.md                  # source links, scrape date, access note
-│   └── sample_500_rows.csv             # small sample only
+│   ├── README_DATA.md
+│   └── sample_500_rows.csv
 ├── results/
-│   ├── figures/                        # final figures used in the report
-│   └── tables/                         # result tables (CSV)
+│   ├── figures/
+│   └── tables/
 └── report/
-    └── EEE436_Group08_Technical_Report.docx   # technical report (+ PDF)
+    └── EEE436_Group08_Technical_Report.docx
 ```
+
+The notebook generates result tables and figures when executed. Refer to the actual files in the repository for the latest directory contents.
 
 ## 6. Setup
 
-Python 3.10 or newer.
+Python 3.10 or newer is recommended.
 
 ```bash
 git clone https://github.com/notinterested1/EEE436Project.git
 cd EEE436Project
+
 python -m venv .venv
-# Windows: .venv\Scripts\activate      macOS/Linux: source .venv/bin/activate
+
+# Windows
+.venv\Scripts\activate
+
+# macOS / Linux
+source .venv/bin/activate
+
 pip install -r requirements.txt
 ```
 
-## 7. How to run
+## 7. Running the notebook
 
-**On Kaggle (recommended, about 12–18 minutes):**
-1. Create a new notebook and upload `notebooks/EEE436_Group08_Final.ipynb`.
-2. Add the dataset https://www.kaggle.com/datasets/nafiur01/pgcb20222026 (it contains `PGCB_Preprocessed_2022_2026_Model_Target.csv`).
-3. Choose **Run All** (the notebook finds the file under `/kaggle/input` automatically).
-4. Outputs appear in `/kaggle/working/pgcb_results/` (`figures/`, `tables/`, `models/`).
+### Kaggle
 
-**Locally:** place `PGCB_Preprocessed_2022_2026_Model_Target.csv` in a folder, set the data path in the configuration cell, then run the notebook top to bottom with `jupyter notebook`.
+1. Open a new Kaggle notebook and upload `notebooks/EEE436_Group08_Final.ipynb`.
+2. Add the project dataset: https://www.kaggle.com/datasets/nafiur01/pgcb20222026
+3. Confirm that the notebook configuration points to `PGCB_Preprocessed_2022_2026_Model_Target.csv` if that is the dataset file provided in the Kaggle input.
+4. Run the notebook from top to bottom.
+5. Check the output directory configured in the notebook for generated figures, tables and model artefacts.
 
-Set `PGCB_FAST_TEST=1` in the environment for a quick smoke test with a tiny search budget (numbers will differ).
+### Local execution
 
-## 8. Reproducibility
+1. Download the prepared dataset from Kaggle.
+2. Place it in the location expected by the notebook or update the data-path configuration cell.
+3. Install the dependencies from `requirements.txt`.
+4. Run the notebook from top to bottom in Jupyter.
 
-- Random seed fixed (`RANDOM_STATE = 42`); the split is chronological and documented in the notebook.
-- Library versions are in `requirements.txt`; the notebook writes a run manifest.
-- No private or restricted data are stored in this repository.
+The exact input and output paths are controlled by the notebook configuration. Check those settings before running locally.
 
-## 9. Ethics and limitations
+## 8. Limitations and responsible use
 
-- The data are a **national hourly aggregate**: no district, feeder or urban/rural information, so the population most affected by shedding is invisible to the model.
-- The training years contain merge-time forward-filled values and a few corrupted readings; these are flagged, counted and reported.
-- Only 29 High-severity hours occur in the 2025 validation year, so validation is a weak basis for tuning thresholds.
-- The model is for decision support only; every alert needs confirmation by an NLDC engineer.
-- Before any real use it would need prospective testing on live data, zone-level evaluation and an operator trial.
+- The dataset contains national hourly aggregates. It does not identify which districts, feeders, or consumer groups experience outages.
+- The recorded PGCB values may contain measurement, reporting or cross-agency discrepancies. The model predicts the severity represented by this dataset, not necessarily the full unmet demand experienced by consumers.
+- The 2025 validation year contains only 29 severe observations, which makes severe-class validation estimates uncertain.
+- The 5% severe threshold is a project choice, not an official operating threshold.
+- Historical performance does not establish live operational performance. Portal update delays and real-time data availability were not tested.
+- The model must not automatically initiate generation dispatch or consumer disconnection. Any alert requires review by an authorised grid operator.
+- Before operational use, the approach would require prospective testing on live data, regional or feeder-level evaluation, and an operator trial.
 
-## 10. Citation and acknowledgement
+## 9. Report and citation
 
-Data: Power Grid Company of Bangladesh (PGCB), public ERP portal. Libraries: scikit-learn, XGBoost, pandas, NumPy, SciPy, Matplotlib and Seaborn.
+The accompanying technical report documents the data audit, exploratory analysis, feature engineering, leakage controls, model selection, test evaluation, uncertainty analysis, sensitivity checks and limitations.
+
+**Original data source:** Power Grid Company of Bangladesh (PGCB), public ERP portal.  
+**Software:** Python, pandas, NumPy, scikit-learn, XGBoost, SciPy, Matplotlib and Seaborn.
+
+When reusing the compiled dataset or project outputs, cite the project repository and acknowledge PGCB as the original source of the grid records.
